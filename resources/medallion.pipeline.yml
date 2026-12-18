@@ -1,0 +1,40 @@
+# Lakeflow Spark Declarative Pipeline: Bronze -> Silver -> Gold
+# 하나의 파이프라인이 카탈로그 안의 bronze/silver/gold 스키마에 각각 테이블을 게시한다.
+resources:
+  pipelines:
+    medallion_pipeline:
+      name: dataops-medallion-${var.env}
+      catalog: ${var.catalog}
+      schema: silver${var.schema_suffix}   # 기본 스키마 (테이블별로 bronze/gold 명시)
+      serverless: true
+      photon: true
+      channel: CURRENT
+      development: ${var.pipeline_development}
+      continuous: false
+      libraries:
+        - file:
+            path: ../src/pipelines/bronze.py
+        - file:
+            path: ../src/pipelines/silver.py
+        - file:
+            path: ../src/pipelines/gold.py
+      configuration:
+        dataops.env: ${var.env}
+        dataops.catalog: ${var.catalog}
+        dataops.meta_schema: meta
+        dataops.schema_suffix: ${var.schema_suffix}
+        # 파이프라인 코드가 src/dataops 패키지를 import 하기 위한 경로
+        bundle.sourcePath: ${workspace.file_path}/src
+      environment:
+        dependencies:
+          - pyyaml>=6.0
+      notifications:
+        - email_recipients:
+            - ${var.notification_email}
+          alerts:
+            - on-update-failure
+            - on-update-fatal-failure
+            - on-flow-failure
+      permissions:
+        - group_name: ${var.ops_group}
+          level: CAN_RUN

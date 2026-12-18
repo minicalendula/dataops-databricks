@@ -1,0 +1,4 @@
+customer_id,customer_name,email,segment,region,updated_at
+C-1,한빛전자,buyer@hanbit.example,SMB,SEOUL,2026-11-01T00:00:00
+C-2,가람상사,ops@garam.example,CONSUMER,BUSAN,2026-11-01T00:00:00
+C-3,오류고객,bad-email,UNKNOWNSEG,DAEGU,2026-11-01T00:00:00

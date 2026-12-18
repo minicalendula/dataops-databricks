@@ -1,0 +1,15 @@
+# 경로별 필수 리뷰어 (브랜치 보호의 "Require review from Code Owners"와 함께 사용)
+*                               @<org>/dataops-engineers
+
+# 번들/CI/CD/인프라 설정은 플랫폼팀 승인 필요
+/databricks.yml                 @<org>/data-platform
+/resources/                     @<org>/data-platform
+/.github/                       @<org>/data-platform
+/conf/env/                      @<org>/data-platform
+
+# 테이블 메타(스키마 계약, 품질 규칙)는 데이터 소유 도메인 승인 필요
+/conf/tables/                   @<org>/dataops-engineers @<org>/sales-data-owners
+
+# 비즈니스 로직(Gold)은 분석팀 승인 필요
+/src/dataops/gold_logic.py      @<org>/dataops-engineers @<org>/analytics
+/conf/gold/                     @<org>/dataops-engineers @<org>/analytics

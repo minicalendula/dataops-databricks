@@ -1,0 +1,2 @@
+{"order_id":"O-1","customer_id":"C-1","order_date":"2026-12-01","product_id":"P-10","quantity":3,"unit_price":"10000.00","discount_pct":"10.00","channel":"ONLINE","op":"U","updated_at":"2026-12-03T08:00:00"}
+{"order_id":"O-3","customer_id":"C-1","order_date":"2026-12-02","product_id":"P-12","quantity":1,"unit_price":"20000.00","discount_pct":null,"channel":"ONLINE","op":"D","updated_at":"2026-12-03T08:30:00"}

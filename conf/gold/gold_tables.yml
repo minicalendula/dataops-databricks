@@ -1,0 +1,18 @@
+# Gold(큐레이션) 테이블 정의: 비즈니스 로직은 src/dataops/gold_logic.py 함수로 구현하고
+# 여기서는 어떤 함수가 어떤 입력으로 어떤 Gold 테이블을 만드는지만 선언한다.
+gold_tables:
+  - name: daily_sales_summary
+    description: 일자/채널별 매출 요약
+    function: daily_sales_summary
+    inputs: {orders: silver.sales_orders}
+    active: true
+    quality_rules:
+      - {name: non_negative_revenue, expr: "net_revenue >= 0", action: fail}
+
+  - name: customer_sales_360
+    description: 고객 현재 속성 + 누적 구매 지표
+    function: customer_sales_360
+    inputs: {orders: silver.sales_orders, customers: silver.customers}
+    active: true
+    quality_rules:
+      - {name: has_customer, expr: "customer_id IS NOT NULL", action: fail}

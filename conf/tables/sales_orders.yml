@@ -1,0 +1,48 @@
+# =============================================================================
+# 테이블 메타데이터 (PR 리뷰 대상)
+# 이 파일 하나로 Bronze 수집 -> Silver 정제/CDC -> 품질 규칙 -> 스키마 계약이 정의된다.
+# =============================================================================
+table_id: sales_orders
+domain: sales
+description: 주문 트랜잭션 (ERP 일일 추출)
+active: true
+owner: grp-sales-data
+
+bronze:
+  table: sales_orders_raw
+  source_format: json             # Auto Loader cloudFiles.format
+  source_subdir: erp/sales_orders # /Volumes/<catalog>/bronze/landing/<source_subdir>
+  options:
+    cloudFiles.inferColumnTypes: "true"
+    multiLine: "false"
+
+silver:
+  table: sales_orders
+  keys: [order_id]
+  sequence_by: updated_at
+  scd_type: 1
+  delete_condition: "op = 'D'"     # CDC 삭제 이벤트 (없으면 null)
+  except_columns: [op, _rescued_data, _source_file, _ingest_ts]
+
+# 스키마 계약: Silver 정제 시 형변환 기준이자 CI 호환성 검사 대상
+schema_version: 2
+schema:
+  - {name: order_id,     type: string,        nullable: false}
+  - {name: customer_id,  type: string,        nullable: false}
+  - {name: order_date,   type: date,          nullable: false}
+  - {name: product_id,   type: string,        nullable: false}
+  - {name: quantity,     type: int,           nullable: false}
+  - {name: unit_price,   type: "decimal(18,2)", nullable: false}
+  - {name: discount_pct, type: "decimal(5,2)",  nullable: true}   # v2 추가 컬럼
+  - {name: channel,      type: string,        nullable: true}
+  - {name: op,           type: string,        nullable: true}
+  - {name: updated_at,   type: timestamp,     nullable: false}
+
+# 품질 규칙: action = warn(기록만) | drop(행 제외 + 격리) | fail(파이프라인 중단)
+quality_rules:
+  - {name: valid_order_id,   expr: "order_id IS NOT NULL",             action: fail}
+  - {name: valid_customer,   expr: "customer_id IS NOT NULL",          action: drop}
+  - {name: positive_qty,     expr: "quantity > 0",                     action: drop}
+  - {name: non_negative_px,  expr: "unit_price >= 0",                  action: drop}
+  - {name: discount_range,   expr: "discount_pct IS NULL OR discount_pct BETWEEN 0 AND 100", action: warn}
+  - {name: not_future_order, expr: "order_date <= current_date()",     action: warn}

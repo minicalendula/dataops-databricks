@@ -1,0 +1,5 @@
+{"order_id":"O-1","customer_id":"C-1","order_date":"2026-12-01","product_id":"P-10","quantity":2,"unit_price":"10000.00","discount_pct":"10.00","channel":"ONLINE","op":"I","updated_at":"2026-12-01T09:00:00"}
+{"order_id":"O-2","customer_id":"C-2","order_date":"2026-12-01","product_id":"P-11","quantity":1,"unit_price":"50000.00","discount_pct":null,"channel":"STORE","op":"I","updated_at":"2026-12-01T09:05:00"}
+{"order_id":"O-3","customer_id":"C-1","order_date":"2026-12-02","product_id":"P-12","quantity":1,"unit_price":"20000.00","discount_pct":null,"channel":"ONLINE","op":"I","updated_at":"2026-12-02T10:00:00"}
+{"order_id":"O-4","customer_id":null,"order_date":"2026-12-02","product_id":"P-10","quantity":1,"unit_price":"10000.00","discount_pct":null,"channel":"ONLINE","op":"I","updated_at":"2026-12-02T10:10:00"}
+{"order_id":"O-5","customer_id":"C-2","order_date":"2026-12-02","product_id":"P-10","quantity":0,"unit_price":"10000.00","discount_pct":null,"channel":"  ","op":"I","updated_at":"2026-12-02T10:20:00"}

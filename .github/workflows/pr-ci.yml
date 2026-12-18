@@ -1,0 +1,112 @@
+# =============================================================================
+# PR CI: main으로 향하는 모든 PR에서 자동 테스트 제품군을 실행한다.
+# 브랜치 보호 규칙에서 아래 잡들을 "필수 상태 검사"로 지정해 통과 전 머지를 막는다.
+# =============================================================================
+name: PR CI
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  id-token: write          # Databricks OIDC 워크로드 아이덴티티 페더레이션
+  pull-requests: write     # 스키마 검사 결과 코멘트
+
+concurrency:
+  group: pr-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. 정적 검사 + 단위 테스트 (Databricks 비용 없음, 로컬 PySpark)
+  # ---------------------------------------------------------------------------
+  unit-tests:
+    name: Lint & Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - uses: actions/setup-java@v4       # PySpark 4.x는 Java 17+
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Lint (ruff)
+        run: ruff check src scripts tests
+      - name: Unit tests
+        run: pytest --cov=src/dataops --cov-report=term --cov-report=xml --junitxml=reports/junit.xml
+      - name: Publish test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            reports/junit.xml
+            coverage.xml
+
+  # ---------------------------------------------------------------------------
+  # 2. 스키마 호환성 검사 (파괴적 변경은 라벨 승인 필요)
+  # ---------------------------------------------------------------------------
+  schema-compat:
+    name: Schema compatibility
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install pyyaml
+      - name: Compare schema contracts with main
+        env:
+          ALLOW_BREAKING: ${{ contains(github.event.pull_request.labels.*.name, 'schema-breaking-change') }}
+        run: |
+          ARGS="--base origin/${{ github.base_ref }} --report schema_report.md"
+          if [ "$ALLOW_BREAKING" = "true" ]; then ARGS="$ARGS --allow-breaking"; fi
+          set +e; python scripts/check_schema_compat.py $ARGS; rc=$?; set -e
+          cat schema_report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $rc
+      - name: Comment report on PR
+        if: always()
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: schema-compat
+          path: schema_report.md
+
+  # ---------------------------------------------------------------------------
+  # 3. 번들 검증 + Dev 배포 + Dev 통합 테스트
+  #    Dev 타깃은 schema_suffix로 실행 계정별 스키마를 써서 개발자 작업과 충돌하지 않는다.
+  # ---------------------------------------------------------------------------
+  dev-integration:
+    name: Bundle validate & Dev integration test
+    needs: [unit-tests, schema-compat]
+    runs-on: ubuntu-latest
+    environment: dev
+    concurrency:
+      group: dev-integration      # CI 서비스 프린시펄의 Dev 스키마는 하나이므로 직렬 실행
+      cancel-in-progress: false
+    env:
+      DATABRICKS_AUTH_TYPE: github-oidc
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - name: Validate bundle (dev)
+        run: databricks bundle validate -t dev
+      - name: Deploy to dev
+        run: databricks bundle deploy -t dev
+      - name: Meta setup (dev)
+        run: databricks bundle run meta_setup_job -t dev --params git_sha=${{ github.sha }}
+      - name: Integration test (dev)
+        run: databricks bundle run integration_test_job -t dev

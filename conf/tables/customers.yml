@@ -1,0 +1,36 @@
+table_id: customers
+domain: sales
+description: 고객 마스터 (CRM 변경분)
+active: true
+owner: grp-sales-data
+
+bronze:
+  table: customers_raw
+  source_format: csv
+  source_subdir: crm/customers
+  options:
+    header: "true"
+    cloudFiles.inferColumnTypes: "true"
+
+silver:
+  table: customers
+  keys: [customer_id]
+  sequence_by: updated_at
+  scd_type: 2                      # 고객 등급/지역 이력 보존
+  delete_condition: null
+  except_columns: [_rescued_data, _source_file, _ingest_ts]
+  track_history_columns: [segment, region]
+
+schema_version: 1
+schema:
+  - {name: customer_id,   type: string,    nullable: false}
+  - {name: customer_name, type: string,    nullable: false}
+  - {name: email,         type: string,    nullable: true}
+  - {name: segment,       type: string,    nullable: true}
+  - {name: region,        type: string,    nullable: true}
+  - {name: updated_at,    type: timestamp, nullable: false}
+
+quality_rules:
+  - {name: valid_customer_id, expr: "customer_id IS NOT NULL",                 action: fail}
+  - {name: valid_email,       expr: "email IS NULL OR email RLIKE '^[^@]+@[^@]+[.][^@]+$'", action: warn}
+  - {name: known_segment,     expr: "segment IS NULL OR segment IN ('ENTERPRISE','SMB','CONSUMER')", action: drop}

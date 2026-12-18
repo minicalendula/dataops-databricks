@@ -1,0 +1,100 @@
+# =============================================================================
+# CD: main 머지 -> QA(스테이징) 배포 + 통합 테스트 -> (승인) -> Prod 배포
+# 같은 워크플로 실행 안에서 같은 커밋 SHA만 승격된다.
+# =============================================================================
+name: CD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:          # 핫픽스 재배포 등 수동 실행 (같은 게이트를 그대로 통과)
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cd-main
+  cancel-in-progress: false   # 배포 중간에 끊기지 않도록
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. 재검증: 머지 커밋 기준으로 단위 테스트 재실행
+  # ---------------------------------------------------------------------------
+  verify:
+    name: Verify merge commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: pip install -e ".[dev]"
+      - run: ruff check src scripts tests
+      - run: pytest
+
+  # ---------------------------------------------------------------------------
+  # 2. QA(Staging) 배포 + 메타 구성 + 통합 테스트
+  # ---------------------------------------------------------------------------
+  deploy-qa:
+    name: Deploy to QA (staging)
+    needs: verify
+    runs-on: ubuntu-latest
+    environment:
+      name: qa
+      url: ${{ vars.DATABRICKS_HOST }}
+    env:
+      DATABRICKS_AUTH_TYPE: github-oidc
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - name: Validate
+        run: databricks bundle validate -t qa
+      - name: Deploy
+        run: databricks bundle deploy -t qa
+      - name: Meta setup (qa)
+        run: databricks bundle run meta_setup_job -t qa --params git_sha=${{ github.sha }}
+      - name: Integration tests (fixtures -> full refresh -> validate)
+        run: databricks bundle run integration_test_job -t qa
+      - name: Summary
+        if: always()
+        run: |
+          echo "### QA 배포" >> $GITHUB_STEP_SUMMARY
+          echo "- 커밋: \`${{ github.sha }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- 결과: ${{ job.status }}" >> $GITHUB_STEP_SUMMARY
+
+  # ---------------------------------------------------------------------------
+  # 3. Prod 배포: GitHub Environment 'prod'의 필수 승인자 승인 후에만 시작
+  # ---------------------------------------------------------------------------
+  deploy-prod:
+    name: Deploy to Prod
+    needs: deploy-qa
+    runs-on: ubuntu-latest
+    environment:
+      name: prod               # Required reviewers + main 브랜치만 허용 + 대기 타이머(선택)
+      url: ${{ vars.DATABRICKS_HOST }}
+    env:
+      DATABRICKS_AUTH_TYPE: github-oidc
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+      - name: Validate
+        run: databricks bundle validate -t prod
+      - name: Deploy
+        run: databricks bundle deploy -t prod
+      - name: Meta setup (prod) - QA 검증 이력 확인 포함
+        run: databricks bundle run meta_setup_job -t prod --params git_sha=${{ github.sha }}
+      - name: Tag release
+        run: echo "release=prod-$(date -u +%Y%m%d%H%M)-${GITHUB_SHA::7}" >> $GITHUB_STEP_SUMMARY
+      # 파이프라인 실행은 운영 스케줄(medallion_orchestration_job)이 담당한다.
+      # 배포 직후 즉시 반영이 필요하면 아래 주석을 해제한다.
+      # - run: databricks bundle run medallion_orchestration_job -t prod --no-wait

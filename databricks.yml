@@ -1,0 +1,99 @@
+# =============================================================================
+# Declarative Automation Bundle (구 Databricks Asset Bundles)
+# DataOps: Bronze / Silver / Gold 메달리온 파이프라인 + 메타 자동 구성
+# 환경: dev (개발) / qa (스테이징) / prod (운영)
+# =============================================================================
+bundle:
+  name: dataops-medallion
+  # 배포된 리소스에 Git 커밋/브랜치 정보가 자동 기록됨 (추적성)
+  git:
+    origin_url: https://github.com/<org>/dataops-databricks
+
+include:
+  - resources/*.yml
+
+# -----------------------------------------------------------------------------
+# 변수: 환경별 차이는 오직 변수로만 관리한다
+# -----------------------------------------------------------------------------
+variables:
+  env:
+    description: 환경 이름 (dev | qa | prod)
+  catalog:
+    description: 환경별 Unity Catalog 카탈로그
+  schema_suffix:
+    description: 스키마 접미사. dev에서는 개발자별 격리(_<user>), qa/prod는 빈 값
+    default: ""
+  meta_notebook:
+    description: 환경별 메타 자동 구성 노트북 경로
+  service_principal_id:
+    description: qa/prod 실행 계정(서비스 프린시펄 Application ID)
+    default: ""
+  notification_email:
+    description: 실패 알림 수신 주소
+    default: dataops-alerts@example.com
+  pipeline_development:
+    description: Lakeflow 파이프라인 development 모드 여부
+    default: false
+  schedule_pause_status:
+    description: 오케스트레이션 잡 스케줄 상태 (UNPAUSED | PAUSED)
+    default: PAUSED
+  developer_group:
+    default: grp-dataops-developers
+  analyst_group:
+    default: grp-dataops-analysts
+  ops_group:
+    default: grp-dataops-operators
+
+# -----------------------------------------------------------------------------
+# 타깃(환경)
+# -----------------------------------------------------------------------------
+targets:
+  dev:
+    mode: development          # 리소스 이름에 [dev <user>] 접두사, 스케줄 자동 일시정지
+    default: true
+    workspace:
+      host: https://adb-1111111111111111.11.azuredatabricks.net
+    variables:
+      env: dev
+      catalog: dataops_dev
+      schema_suffix: _${workspace.current_user.short_name}   # bronze_jdoe, silver_jdoe ...
+      meta_notebook: ${workspace.file_path}/src/notebooks/meta/01_meta_setup_dev
+      pipeline_development: true
+
+  qa:
+    mode: production           # 스테이징은 운영과 동일한 모드로 검증한다
+    workspace:
+      host: https://adb-2222222222222222.12.azuredatabricks.net
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      env: qa
+      catalog: dataops_qa
+      meta_notebook: ${workspace.file_path}/src/notebooks/meta/02_meta_setup_qa
+      service_principal_id: 00000000-0000-0000-0000-00000000aaaa   # sp-dataops-qa
+      schedule_pause_status: PAUSED   # QA는 CD 워크플로가 직접 실행
+    run_as:
+      service_principal_name: ${var.service_principal_id}
+    permissions:
+      - group_name: ${var.developer_group}
+        level: CAN_VIEW
+      - service_principal_name: ${var.service_principal_id}
+        level: CAN_MANAGE
+
+  prod:
+    mode: production
+    workspace:
+      host: https://adb-3333333333333333.13.azuredatabricks.net
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      env: prod
+      catalog: dataops_prod
+      meta_notebook: ${workspace.file_path}/src/notebooks/meta/03_meta_setup_prod
+      service_principal_id: 00000000-0000-0000-0000-00000000bbbb   # sp-dataops-prod
+      schedule_pause_status: UNPAUSED
+    run_as:
+      service_principal_name: ${var.service_principal_id}
+    permissions:
+      - group_name: ${var.ops_group}
+        level: CAN_VIEW
+      - service_principal_name: ${var.service_principal_id}
+        level: CAN_MANAGE

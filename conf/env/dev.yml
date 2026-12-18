@@ -1,0 +1,18 @@
+# Dev 환경 메타 구성
+env: dev
+catalog: dataops_dev
+manage_catalog: true            # 카탈로그 생성까지 노트북이 수행
+catalog_storage_root: abfss://dev@stdataopsdev.dfs.core.windows.net/uc   # 관리 위치
+schemas: [bronze, silver, gold, meta]
+landing_volume: landing         # /Volumes/<catalog>/bronze/landing
+seed_sample_data: true          # 샘플 데이터 자동 적재
+retention_days: 7               # Delta VACUUM 보존 기간
+tags:
+  environment: dev
+  owner: dataops
+grants:
+  catalog:
+    grp-dataops-developers: [ALL PRIVILEGES]
+  schemas:
+    gold:
+      grp-dataops-analysts: [USE SCHEMA, SELECT]

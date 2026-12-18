@@ -1,0 +1,25 @@
+# QA(Staging) 환경 메타 구성
+env: qa
+catalog: dataops_qa
+manage_catalog: true
+catalog_storage_root: abfss://qa@stdataopsqa.dfs.core.windows.net/uc
+schemas: [bronze, silver, gold, meta]
+landing_volume: landing
+seed_sample_data: false         # 통합 테스트 잡이 픽스처를 적재
+retention_days: 14
+tags:
+  environment: qa
+  owner: dataops
+grants:
+  catalog:
+    grp-dataops-developers: [USE CATALOG, BROWSE]
+    grp-dataops-qa: [USE CATALOG]
+  schemas:
+    bronze:
+      grp-dataops-qa: [USE SCHEMA, SELECT]
+    silver:
+      grp-dataops-qa: [USE SCHEMA, SELECT]
+      grp-dataops-developers: [USE SCHEMA, SELECT]
+    gold:
+      grp-dataops-qa: [USE SCHEMA, SELECT]
+      grp-dataops-developers: [USE SCHEMA, SELECT]

@@ -1,0 +1,31 @@
+# 통합 테스트 기대값: 픽스처(tests/fixtures)를 파이프라인에 통과시킨 결과
+# {bronze}/{silver}/{gold} = <catalog>.<layer><suffix> 로 치환된다.
+# 픽스처를 바꾸면 이 파일도 같은 PR에서 함께 수정한다.
+row_counts:
+  bronze.sales_orders_raw: 7            # 원본 7건 그대로
+  bronze.customers_raw: 4
+  silver.sales_orders: 2                # O-1(수정 반영), O-2  / O-3 삭제, O-4·O-5 격리
+  silver.sales_orders_quarantine: 2     # O-4(customer 없음), O-5(수량 0)
+  silver.customers: 3                   # SCD2: C-1 이력 2행 + C-2 1행 (C-3 격리)
+  silver.customers_quarantine: 1
+  gold.daily_sales_summary: 2
+  gold.customer_sales_360: 2
+checks:
+  - name: "O-1은 최신 수정(수량 3)이 반영됨"
+    sql: "SELECT quantity FROM {silver}.sales_orders WHERE order_id = 'O-1'"
+    expect: 3
+  - name: "삭제 이벤트(O-3)는 Silver에 없음"
+    sql: "SELECT count(*) FROM {silver}.sales_orders WHERE order_id = 'O-3'"
+    expect: 0
+  - name: "C-1 현재 세그먼트는 ENTERPRISE (SCD2)"
+    sql: "SELECT segment FROM {silver}.customers WHERE customer_id = 'C-1' AND __END_AT IS NULL"
+    expect: ENTERPRISE
+  - name: "순매출 합계 = 27000(O-1: 3x10000x0.9) + 50000(O-2)"
+    sql: "SELECT CAST(sum(net_revenue) AS DOUBLE) FROM {gold}.daily_sales_summary"
+    expect: 77000.0
+  - name: "격리 행에는 위반 규칙명이 기록됨"
+    sql: "SELECT count(*) FROM {silver}.sales_orders_quarantine WHERE size(_violated_rules) = 0"
+    expect: 0
+  - name: "C-1 고객 등급 STANDARD"
+    sql: "SELECT value_tier FROM {gold}.customer_sales_360 WHERE customer_id = 'C-1'"
+    expect: STANDARD

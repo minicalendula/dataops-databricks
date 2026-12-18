@@ -1,0 +1,32 @@
+[project]
+name = "dataops"
+version = "1.0.0"
+description = "Azure Databricks DataOps medallion framework"
+requires-python = ">=3.11"
+dependencies = ["pyyaml>=6.0"]
+
+[project.optional-dependencies]
+dev = [
+  "pyspark==4.0.1",
+  "pytest>=8.0",
+  "pytest-cov>=5.0",
+  "chispa>=0.10",
+  "ruff>=0.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit"]
+pythonpath = ["src"]
+addopts = "-q --strict-markers"
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+extend-exclude = ["src/notebooks"]   # Databricks 노트북은 spark/dbutils 전역을 사용
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/pipelines/*.py" = ["F821", "E402"]   # 파이프라인 런타임이 spark 전역을 주입

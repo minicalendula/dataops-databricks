@@ -1,0 +1,23 @@
+# Prod 환경 메타 구성
+env: prod
+catalog: dataops_prod
+manage_catalog: false           # 운영 카탈로그는 플랫폼팀이 사전 생성 (노트북은 존재만 확인)
+catalog_storage_root: abfss://prod@stdataopsprod.dfs.core.windows.net/uc
+schemas: [bronze, silver, gold, meta]
+landing_volume: landing
+seed_sample_data: false         # 운영에는 절대 샘플 적재 금지
+retention_days: 30
+tags:
+  environment: prod
+  owner: dataops
+  data_classification: internal
+grants:
+  catalog:
+    grp-dataops-operators: [USE CATALOG, BROWSE]
+    grp-dataops-analysts: [USE CATALOG]
+  schemas:
+    gold:
+      grp-dataops-analysts: [USE SCHEMA, SELECT]
+      grp-dataops-operators: [USE SCHEMA, SELECT]
+    silver:
+      grp-dataops-operators: [USE SCHEMA, SELECT]
